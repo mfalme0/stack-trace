@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "skipLibCheck": true,
+    "baseUrl": ".",
+    "paths": {
+      "@stack-trace/api-client": ["packages/api-client/src"],
+      "@stack-trace/contracts": ["packages/contracts/src"],
+      "@stack-trace/validation": ["packages/validation/src"],
+      "@stack-trace/design-system": ["packages/design-system/src"],
+      "@stack-trace/mobile/*": ["apps/mobile/src/*"]
+    }
+  },
+  "exclude": ["node_modules", "dist", "build", ".expo"]
+}

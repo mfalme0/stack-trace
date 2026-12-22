@@ -1,0 +1,155 @@
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: [
+    "./app/**/*.{js,jsx,ts,tsx}",
+    "./src/**/*.{js,jsx,ts,tsx}",
+    "../../packages/design-system/src/**/*.{js,jsx,ts,tsx}",
+  ],
+  theme: {
+    extend: {
+      colors: {
+        background: {
+          primary: '#0A0A0A',
+          secondary: '#141414',
+          tertiary: '#1E1E1E',
+          elevated: '#242424',
+        },
+        surface: {
+          primary: '#1A1A1A',
+          secondary: '#222222',
+          tertiary: '#2A2A2A',
+          overlay: 'rgba(0, 0, 0, 0.6)',
+        },
+        border: {
+          primary: '#2A2A2A',
+          secondary: '#333333',
+          focus: '#BB86FC',
+        },
+        text: {
+          primary: '#F5F5F5',
+          secondary: '#B0B0B0',
+          tertiary: '#808080',
+          inverse: '#0A0A0A',
+          link: '#BB86FC',
+        },
+        accent: {
+          primary: '#BB86FC',
+          secondary: '#9D6BDD',
+          tertiary: '#7C4DFF',
+          muted: 'rgba(187, 134, 252, 0.15)',
+        },
+        semantic: {
+          success: {
+            primary: '#00E676',
+            background: 'rgba(0, 230, 118, 0.1)',
+            border: 'rgba(0, 230, 118, 0.3)',
+          },
+          warning: {
+            primary: '#FFD600',
+            background: 'rgba(255, 214, 0, 0.1)',
+            border: 'rgba(255, 214, 0, 0.3)',
+          },
+          danger: {
+            primary: '#FF5252',
+            background: 'rgba(255, 82, 82, 0.1)',
+            border: 'rgba(255, 82, 82, 0.3)',
+          },
+          info: {
+            primary: '#2979FF',
+            background: 'rgba(41, 121, 255, 0.1)',
+            border: 'rgba(41, 121, 255, 0.3)',
+          },
+        },
+      },
+      fontFamily: {
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['Geist', 'Inter', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '40px', fontWeight: '700', letterSpacing: '-0.02em' }],
+        'display-md': ['28px', { lineHeight: '36px', fontWeight: '700', letterSpacing: '-0.01em' }],
+        'display-sm': ['24px', { lineHeight: '32px', fontWeight: '600', letterSpacing: '0' }],
+        'heading-lg': ['20px', { lineHeight: '28px', fontWeight: '600', letterSpacing: '0' }],
+        'heading-md': ['18px', { lineHeight: '26px', fontWeight: '600', letterSpacing: '0' }],
+        'heading-sm': ['16px', { lineHeight: '24px', fontWeight: '600', letterSpacing: '0' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400', letterSpacing: '0' }],
+        'body-md': ['14px', { lineHeight: '22px', fontWeight: '400', letterSpacing: '0' }],
+        'body-sm': ['12px', { lineHeight: '18px', fontWeight: '400', letterSpacing: '0' }],
+        'caption': ['11px', { lineHeight: '16px', fontWeight: '500', letterSpacing: '0.02em' }],
+        'button': ['14px', { lineHeight: '20px', fontWeight: '600', letterSpacing: '0.02em' }],
+      },
+      spacing: {
+        '0': '0px',
+        '1': '4px',
+        '2': '8px',
+        '3': '12px',
+        '4': '16px',
+        '5': '20px',
+        '6': '24px',
+        '7': '28px',
+        '8': '32px',
+        '9': '36px',
+        '10': '40px',
+        '11': '44px',
+        '12': '48px',
+        '14': '56px',
+        '16': '64px',
+        '20': '80px',
+        '24': '96px',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '4px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        '2xl': '20px',
+        'full': '9999px',
+      },
+      boxShadow: {
+        'elevation-1': '0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 1px rgba(0, 0, 0, 0.2)',
+        'elevation-2': '0 2px 4px rgba(0, 0, 0, 0.3), 0 2px 2px rgba(0, 0, 0, 0.2)',
+        'elevation-3': '0 4px 8px rgba(0, 0, 0, 0.3), 0 4px 4px rgba(0, 0, 0, 0.2)',
+        'elevation-4': '0 8px 16px rgba(0, 0, 0, 0.3), 0 8px 8px rgba(0, 0, 0, 0.2)',
+        'focus': '0 0 0 2px #BB86FC',
+      },
+      animation: {
+        'fade-in': 'fadeIn 200ms ease-out',
+        'fade-out': 'fadeOut 200ms ease-in',
+        'slide-up': 'slideUp 300ms ease-out',
+        'slide-down': 'slideDown 300ms ease-in',
+        'scale-in': 'scaleIn 200ms ease-out',
+        'pulse-soft': 'pulseSoft 2s ease-in-out infinite',
+      },
+      keyframes: {
+        fadeIn: {
+          '0%': { opacity: '0' },
+          '100%': { opacity: '1' },
+        },
+        fadeOut: {
+          '0%': { opacity: '1' },
+          '100%': { opacity: '0' },
+        },
+        slideUp: {
+          '0%': { transform: 'translateY(10px)', opacity: '0' },
+          '100%': { transform: 'translateY(0)', opacity: '1' },
+        },
+        slideDown: {
+          '0%': { transform: 'translateY(-10px)', opacity: '0' },
+          '100%': { transform: 'translateY(0)', opacity: '1' },
+        },
+        scaleIn: {
+          '0%': { transform: 'scale(0.95)', opacity: '0' },
+          '100%': { transform: 'scale(1)', opacity: '1' },
+        },
+        pulseSoft: {
+          '0%, 100%': { opacity: '1' },
+          '50%': { opacity: '0.7' },
+        },
+      },
+    },
+  },
+  plugins: [],
+  darkMode: 'class',
+};
