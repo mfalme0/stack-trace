@@ -1,0 +1,18 @@
+appId: com.stacktrace.app
+---
+- launchApp
+- assertVisible: "Discover"
+- optional:
+    - assertVisible: "No one new right now"
+- optional:
+    - assertVisible: "Candidate Card"
+    - tapOn: "Like"
+    - assertVisible: "Match!" || assertVisible: "Liked"
+- optional:
+    - assertVisible: "Candidate Card"
+    - tapOn: "Pass"
+    - assertVisible: "Candidate Card"
+- tapOn: "Filters"
+- assertVisible: "Discovery Preferences"
+- tapOn: "Back"
+- assertVisible: "Discover"

@@ -1,0 +1,14 @@
+appId: com.stacktrace.app
+---
+- launchApp
+- tapOn: "Sign In"
+- assertVisible: "Welcome back"
+- inputText: "test@example.com"
+- inputText: "password123"
+- tapOn: "Sign In"
+- optional:
+    - assertVisible: "Verification Required"
+    - tapOn: "Start Verification"
+- optional:
+    - assertVisible: "Complete Verification"
+    - tapOn: "Open Verification Provider"

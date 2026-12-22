@@ -1,0 +1,7 @@
+appId: com.stacktrace.app
+---
+- launchApp
+- assertVisible: "Stack Trace"
+- assertVisible: "Intentional connections for thoughtful people"
+- tapOn: "Create Account"
+- assertVisible: "Create your account"

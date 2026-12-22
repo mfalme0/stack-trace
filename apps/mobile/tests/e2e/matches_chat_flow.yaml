@@ -1,0 +1,20 @@
+appId: com.stacktrace.app
+---
+- launchApp
+- tapOn: "Matches"
+- assertVisible: "Matches"
+- optional:
+    - assertVisible: "Match Card"
+    - tapOn: "Chat"
+    - assertVisible: "Conversation"
+    - inputText: "Hello!"
+    - tapOn: "Send"
+    - assertVisible: "Hello!"
+    - tapOn: "Back"
+- tapOn: "Chats"
+- assertVisible: "Chats"
+- optional:
+    - assertVisible: "Conversation Item"
+    - tapOn: "Conversation Item"
+    - assertVisible: "Conversation"
+    - tapOn: "Back"
