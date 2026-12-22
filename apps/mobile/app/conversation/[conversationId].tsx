@@ -1,124 +1,340 @@
-import { View, Text, StyleSheet, FlatList, KeyboardAvoidingView, Platform, Alert } from 'react-native';
+import { View, Text, StyleSheet, Platform, Keyboard, Alert, RefreshControl } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
+import { useQuery, useQueryClient, useMutation, useInfiniteQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
+import { Message, Conversation, SendMessageInput } from '@stack-trace/contracts';
 import { apiClient } from '@/api/client';
-import { Button, Input, Avatar } from '@/components';
-import { useTheme } from '@/theme/ThemeProvider';
-import { useState, useEffect, useRef } from 'react';
-import { Messages, Message } from '@stack-trace/contracts';
+import { useAuth } from '@/hooks/useAuth';
+import { useTheme } from '@/hooks/useTheme';
+import { Button } from '@stack-trace/design-system';
+import {
+  MessageList,
+  MessageComposer,
+  ConversationHeader,
+  useRealtime,
+} from '@/features/messaging';
 
-export default function ConversationScreen() {
+const ConversationScreenInner = forwardRef<any, any>((_props, forwardedRef) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { theme } = useTheme();
+  const { user: currentUser } = useAuth();
   const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
 
   const [messageText, setMessageText] = useState('');
+  const [optimisticMessages, setOptimisticMessages] = useState<Map<string, Message>>(new Map());
+  const [deliveryStatusMap, setDeliveryStatusMap] = useState<Map<string, 'sending' | 'sent' | 'delivered' | 'read'>>(new Map());
   const [showOptions, setShowOptions] = useState(false);
-  const flatListRef = useRef<FlatList<Message>>(null);
-  const isNearBottom = useRef(true);
+  const [conversation, setConversation] = useState<Conversation | null>(null);
 
-  const { data, isLoading, isError, fetchNextPage, hasNextPage, isFetchingNextPage } = useQuery({
+  const flatListRef = useRef<any>(null);
+  const isNearBottomRef = useRef(true);
+  const scrollToBottomRef = useRef<() => void>(() => {});
+  const hasScrolledToBottomRef = useRef(false);
+
+  // Expose scrollToBottom to parent ref
+  useImperativeHandle(forwardedRef, () => ({
+    scrollToBottom: () => {
+      flatListRef.current?.scrollToEnd({ animated: true });
+    },
+  }));
+
+  // Fetch conversation details
+  const { data: conversationData, isLoading: conversationLoading } = useQuery({
+    queryKey: ['conversation', conversationId],
+    queryFn: async () => {
+      const response = await apiClient.get(`/conversations/${conversationId}`);
+      return response.data as Conversation;
+    },
+    enabled: !!conversationId,
+    staleTime: 30000,
+  });
+
+  useEffect(() => {
+    if (conversationData) {
+      setConversation(conversationData);
+    }
+  }, [conversationData]);
+
+  // Fetch messages with cursor pagination
+  const {
+    data,
+    isLoading,
+    isError,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    refetch,
+  } = useInfiniteQuery({
     queryKey: ['messages', conversationId],
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams();
       if (pageParam) params.set('cursor', pageParam);
       params.set('limit', '50');
       const response = await apiClient.get(`/conversations/${conversationId}/messages?${params.toString()}`);
-      return response.data as Messages;
+      return response.data as { messages: Message[]; next_cursor: string | null; has_more: boolean };
     },
     getNextPageParam: (lastPage) => lastPage.next_cursor,
     initialPageParam: undefined as string | undefined,
     enabled: !!conversationId,
   });
 
-  const messages = data?.pages.flatMap((page) => page.messages).reverse() || [];
+  // Combine server messages with optimistic messages
+  const serverMessages = data?.pages.flatMap((page) => page.messages).reverse() || [];
+  const allMessages = [...serverMessages];
 
-  const sendMessageMutation = useMutation({
-    mutationFn: async (body: string) => {
-      const clientMessageId = `msg-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const response = await apiClient.post(`/conversations/${conversationId}/messages`, {
-        body,
-        message_type: 'text',
-        client_message_id: clientMessageId,
-      });
-      return response.data;
-    },
-    onSuccess: () => {
-      setMessageText('');
-      queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
-      // Scroll to bottom
-      setTimeout(() => {
-        flatListRef.current?.scrollToEnd({ animated: true });
-      }, 100);
-    },
+  // Insert optimistic messages that aren't yet in server messages
+  optimisticMessages.forEach((msg, clientMessageId) => {
+    const exists = serverMessages.some(m => m.client_message_id === clientMessageId);
+    if (!exists) {
+      allMessages.push(msg);
+    }
   });
 
+  // Sort by created_at
+  allMessages.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+
+  // Mark as read mutation
   const markAsReadMutation = useMutation({
     mutationFn: async () => {
       await apiClient.post(`/conversations/${conversationId}/read`);
     },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+    },
   });
 
+  // Mark as read when messages load
   useEffect(() => {
-    if (messages.length > 0) {
+    if (allMessages.length > 0 && conversation?.unread_count > 0) {
       markAsReadMutation.mutate();
     }
-  }, [messages.length]);
+  }, [allMessages.length, conversation?.unread_count]);
 
-  const handleSend = () => {
-    if (messageText.trim()) {
+  // Send message mutation with optimistic update
+  const sendMessageMutation = useMutation({
+    mutationFn: async (body: string) => {
+      const clientMessageId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+      const payload: SendMessageInput = {
+        body,
+        message_type: 'text',
+        client_message_id: clientMessageId,
+      };
+      const response = await apiClient.post(`/conversations/${conversationId}/messages`, payload);
+      return { clientMessageId, serverMessage: response.data as Message };
+    },
+    onMutate: async (body) => {
+      // Cancel outgoing refetches
+      await queryClient.cancelQueries({ queryKey: ['messages', conversationId] });
+
+      const clientMessageId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+      const optimisticMessage: Message = {
+        id: `temp-${clientMessageId}`,
+        conversation_id: conversationId!,
+        sender_user_id: currentUser?.id || '',
+        client_message_id: clientMessageId,
+        body,
+        message_type: 'text',
+        moderation_status: 'pending',
+        created_at: new Date().toISOString(),
+        edited_at: null,
+        deleted_at: null,
+        sender: currentUser ? { id: currentUser.id, display_name: 'You' } : undefined,
+      };
+
+      // Add optimistic message
+      setOptimisticMessages((prev) => new Map(prev).set(clientMessageId, optimisticMessage));
+      setDeliveryStatusMap((prev) => new Map(prev).set(clientMessageId, 'sending'));
+
+      // Scroll to bottom
+      setTimeout(() => {
+        flatListRef.current?.scrollToEnd({ animated: true });
+      }, 50);
+
+      return { clientMessageId };
+    },
+    onSuccess: (result, _body, context) => {
+      const { clientMessageId } = result;
+      const previousClientMessageId = context?.clientMessageId;
+
+      // Update delivery status
+      setDeliveryStatusMap((prev) => {
+        const next = new Map(prev);
+        next.set(clientMessageId, 'sent');
+        // Update to delivered after a short delay
+        setTimeout(() => {
+          setDeliveryStatusMap((p) => {
+            const n = new Map(p);
+            n.set(clientMessageId, 'delivered');
+            return n;
+          });
+        }, 500);
+        return next;
+      });
+
+      // Replace optimistic message with server message
+      setOptimisticMessages((prev) => {
+        const next = new Map(prev);
+        next.delete(previousClientMessageId);
+        return next;
+      });
+
+      // Invalidate queries to sync
+      queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+    },
+    onError: (error, _body, context) => {
+      const clientMessageId = context?.clientMessageId;
+      if (clientMessageId) {
+        setDeliveryStatusMap((prev) => {
+          const next = new Map(prev);
+          next.set(clientMessageId, 'sent'); // Keep as sent but show error
+          return next;
+        });
+      }
+      Alert.alert('Failed to send', 'Your message could not be sent. Please try again.');
+    },
+  });
+
+  // WebSocket realtime connection
+  const handleMessageCreated = useCallback((message: Message) => {
+    // Check if this is our own optimistic message being acknowledged
+    const isOwnOptimistic = optimisticMessages.has(message.client_message_id);
+    if (isOwnOptimistic) return; // Will be handled by onSuccess
+
+    // Add new message from other user
+    queryClient.setQueryData(['messages', conversationId], (old: any) => {
+      if (!old) return old;
+      const exists = old.pages.some((page: any) =>
+        page.messages.some((m: Message) => m.id === message.id)
+      );
+      if (exists) return old;
+
+      return {
+        ...old,
+        pages: [
+          ...old.pages.slice(0, -1),
+          {
+            ...old.pages[old.pages.length - 1],
+            messages: [...old.pages[old.pages.length - 1].messages, message],
+          },
+        ],
+      };
+    });
+  }, [conversationId, optimisticMessages, queryClient]);
+
+  const handleMessageAcknowledged = useCallback((clientMessageId: string, serverMessage: Message) => {
+    setDeliveryStatusMap((prev) => {
+      const next = new Map(prev);
+      next.set(clientMessageId, 'delivered');
+      return next;
+    });
+
+    setOptimisticMessages((prev) => {
+      const next = new Map(prev);
+      next.delete(clientMessageId);
+      return next;
+    });
+
+    queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+    queryClient.invalidateQueries({ queryKey: ['conversations'] });
+  }, [conversationId, queryClient]);
+
+  const handleMessageRead = useCallback((messageIds: string[]) => {
+    setDeliveryStatusMap((prev) => {
+      const next = new Map(prev);
+      messageIds.forEach((id) => {
+        if (next.has(id)) {
+          next.set(id, 'read');
+        }
+      });
+      return next;
+    });
+
+    queryClient.invalidateQueries({ queryKey: ['conversations'] });
+  }, [queryClient]);
+
+  const { isConnected } = useRealtime({
+    conversationId: conversationId || '',
+    onMessageCreated: handleMessageCreated,
+    onMessageAcknowledged: handleMessageAcknowledged,
+    onMessageRead: handleMessageRead,
+    enabled: !!conversationId && !!currentUser,
+  });
+
+  const scrollToBottom = useCallback(() => {
+    flatListRef.current?.scrollToEnd({ animated: true });
+  }, []);
+
+  const handleSend = useCallback(() => {
+    if (messageText.trim() && !sendMessageMutation.isPending) {
       sendMessageMutation.mutate(messageText.trim());
+      setMessageText('');
     }
-  };
+  }, [messageText, sendMessageMutation]);
 
-  const handleKeyPress = ({ nativeEvent }: any) => {
+  const handleKeyPress = useCallback(({ nativeEvent }: any) => {
     if (nativeEvent.key === 'Enter' && !nativeEvent.shiftKey) {
+      nativeEvent.preventDefault?.();
       handleSend();
     }
-  };
+  }, [handleSend]);
 
-  const renderMessage = ({ item }: { item: Message }) => {
-    const isOwn = item.sender_user_id === queryClient.getQueryData(['auth'])?.user?.id;
-    const isUnread = !isOwn && !item.deleted_at;
+  const handleLoadMore = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) {
+      fetchNextPage();
+    }
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
+  const handleRefresh = useCallback(() => {
+    refetch();
+  }, [refetch]);
+
+  const onContentSizeChange = useCallback(() => {
+    if (isNearBottomRef.current) {
+      scrollToBottom();
+    }
+  }, [scrollToBottom]);
+
+  const onScroll = useCallback((e: any) => {
+    const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+    const distanceFromBottom = contentSize.height - layoutMeasurement.height - contentOffset.y;
+    isNearBottomRef.current = distanceFromBottom < 100;
+  }, []);
+
+  const handleMessagePress = useCallback((message: Message) => {
+    // Handle message press (e.g., copy, reply, etc.)
+  }, []);
+
+  const handleMessageLongPress = useCallback((message: Message) => {
+    const isOwn = message.sender_user_id === currentUser?.id;
+    if (isOwn) {
+      Alert.alert(
+        'Message Options',
+        '',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: () => {
+              // TODO: Implement delete
+            },
+          },
+        ]
+      );
+    }
+  }, [currentUser?.id]);
+
+  if (conversationLoading) {
     return (
-      <View
-        style={[
-          styles.messageContainer,
-          isOwn ? styles.ownMessage : styles.otherMessage,
-        ]}
-      >
-        {!isOwn && (
-          <Avatar
-            source={item.sender?.display_name ? undefined : undefined}
-            name={item.sender?.display_name}
-            size="sm"
-            style={styles.senderAvatar}
-          />
-        )}
-        <View style={[
-          styles.messageBubble,
-          isOwn ? styles.ownBubble : styles.otherBubble,
-          isUnread && styles.unreadBubble,
-        ]}>
-          {item.body && <Text style={[
-            styles.messageText,
-            isOwn ? styles.ownText : styles.otherText,
-          ]}>{item.body}</Text>}
-          <Text style={[
-            styles.messageTime,
-            isOwn ? styles.ownTime : styles.otherTime,
-          ]}>
-            {formatTime(item.created_at)}
-          </Text>
-        </View>
+      <View style={styles.loadingContainer}>
+        <Text style={styles.loadingText}>Loading conversation...</Text>
       </View>
     );
-  };
+  }
 
-  if (isLoading && messages.length === 0) {
+  if (isLoading && allMessages.length === 0) {
     return (
       <View style={styles.loadingContainer}>
         <Text style={styles.loadingText}>Loading messages...</Text>
@@ -130,75 +346,62 @@ export default function ConversationScreen() {
     return (
       <View style={styles.errorContainer}>
         <Text style={styles.errorText}>Failed to load messages</Text>
-        <Button title="Retry" onPress={() => queryClient.invalidateQueries({ queryKey: ['messages', conversationId] })} variant="primary" />
+        <Button title="Retry" onPress={() => refetch()} variant="primary" />
       </View>
     );
   }
 
-  return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={styles.container}
-      keyboardVerticalOffset={0}
-    >
-      <FlatList
-        ref={flatListRef}
-        data={messages}
-        renderItem={renderMessage}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
-        inverted
-        onContentSizeChange={() => {
-          if (isNearBottom.current) {
-            flatListRef.current?.scrollToEnd({ animated: true });
-          }
-        }}
-        onScroll={(e) => {
-          const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
-          const distanceFromBottom = contentSize.height - layoutMeasurement.height - contentOffset.y;
-          isNearBottom.current = distanceFromBottom < 100;
-        }}
-        ListHeaderComponent={
-          hasNextPage && (
-            <View style={styles.loadMoreContainer}>
-              <Button
-                title="Load earlier messages"
-                onPress={() => fetchNextPage()}
-                variant="ghost"
-                size="sm"
-                disabled={isFetchingNextPage}
-              />
-            </View>
-          )
-        }
-      />
+  const otherUser = conversation?.other_user;
 
-      <View style={styles.inputContainer}>
-        <View style={styles.inputWrapper}>
-          <Input
-            placeholder="Message"
-            value={messageText}
-            onChangeText={setMessageText}
-            onKeyPress={handleKeyPress}
-            multiline
-            numberOfLines={4}
-            style={styles.messageInput}
-            autoFocus
-          />
-          <Button
-            title="Send"
-            onPress={handleSend}
-            loading={sendMessageMutation.isPending}
-            variant="primary"
-            size="sm"
-            disabled={!messageText.trim() || sendMessageMutation.isPending}
-            style={styles.sendButton}
-          />
-        </View>
+  return (
+    <View style={styles.container}>
+      {conversation && (
+        <ConversationHeader
+          conversation={conversation}
+          onPress={() => otherUser && router.push(`/profile/${otherUser.id}`)}
+          onBackPress={() => router.back()}
+        />
+      )}
+
+      <View style={styles.listContainer}>
+        <MessageList
+          ref={flatListRef}
+          messages={allMessages}
+          currentUserId={currentUser?.id || ''}
+          onLoadMore={handleLoadMore}
+          hasMore={hasNextPage}
+          isLoadingMore={isFetchingNextPage}
+          onMessagePress={handleMessagePress}
+          onMessageLongPress={handleMessageLongPress}
+          deliveryStatusMap={deliveryStatusMap}
+          scrollToBottom={scrollToBottom}
+          inverted={true}
+        />
+
+        {/* Connection status indicator */}
+        {!isConnected && (
+          <View style={styles.reconnectBanner}>
+            <Text style={styles.reconnectText}>Reconnecting...</Text>
+          </View>
+        )}
       </View>
-    </KeyboardAvoidingView>
+
+      <MessageComposer
+        value={messageText}
+        onChangeText={setMessageText}
+        onSend={handleSend}
+        disabled={sendMessageMutation.isPending}
+        loading={sendMessageMutation.isPending}
+        placeholder="Message"
+        autoFocus={true}
+      />
+    </View>
   );
-}
+});
+
+ConversationScreenInner.displayName = 'ConversationScreen';
+
+export default ConversationScreenInner;
 
 function formatTime(dateString: string): string {
   const date = new Date(dateString);
@@ -231,94 +434,23 @@ const styles = StyleSheet.create({
     color: '#F44336',
     textAlign: 'center',
   },
-  listContent: {
-    padding: 16,
-    gap: 8,
-  },
-  messageContainer: {
-    flexDirection: 'row',
-    gap: 8,
-    maxWidth: '85%',
-  },
-  ownMessage: {
-    alignSelf: 'flex-end',
-    flexDirection: 'row-reverse',
-  },
-  otherMessage: {
-    alignSelf: 'flex-start',
-  },
-  senderAvatar: {
-    marginBottom: 4,
-  },
-  messageBubble: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 18,
-    minWidth: 50,
-    maxWidth: '80%',
-  },
-  ownBubble: {
-    backgroundColor: '#BB86FC',
-    borderBottomRightRadius: 4,
-  },
-  otherBubble: {
-    backgroundColor: '#242424',
-    borderBottomLeftRadius: 4,
-  },
-  unreadBubble: {
-    borderWidth: 1,
-    borderColor: '#BB86FC',
-  },
-  messageText: {
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  ownText: {
-    color: '#0A0A0A',
-  },
-  otherText: {
-    color: '#F5F5F5',
-  },
-  messageTime: {
-    fontSize: 10,
-    marginTop: 4,
-    textAlign: 'right',
-  },
-  ownTime: {
-    color: 'rgba(10,10,10,0.6)',
-  },
-  otherTime: {
-    color: 'rgba(245,245,245,0.5)',
-  },
-  inputContainer: {
-    backgroundColor: '#1A1A1A',
-    borderTopWidth: 1,
-    borderTopColor: '#333333',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-  },
-  messageInput: {
+  listContainer: {
     flex: 1,
-    minHeight: 44,
-    maxHeight: 120,
-    backgroundColor: '#0A0A0A',
-    borderRadius: 22,
+  },
+  reconnectBanner: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#BB86FC',
+    paddingVertical: 8,
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    fontSize: 15,
-    color: '#F5F5F5',
-  },
-  sendButton: {
-    marginBottom: 4,
-    marginLeft: 4,
-  },
-  loadMoreContainer: {
-    padding: 16,
     alignItems: 'center',
+    zIndex: 100,
+  },
+  reconnectText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#0A0A0A',
   },
 });
