@@ -1,293 +1,176 @@
-import { View, Text, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { router } from 'expo-router';
-import { Button, Card, Avatar } from '@stack-trace/design-system';
-import { MessageSquare, RefreshCw, MoreVertical, Bell, BellOff, Shield, Trash2 } from 'lucide-react-native';
-import { useTheme } from '@/hooks/useTheme';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '@stack-trace/api-client';
-import { useState } from 'react';
-
-interface Conversation {
-  id: string;
-  participant: {
-    id: string;
-    displayName: string;
-    age: number;
-    photos: Array<{ id: string; url: string; thumbnailUrl: string; isPrimary: boolean }>;
-    verificationStatus: string;
-  };
-  lastMessage?: {
-    id: string;
-    content: string;
-    senderId: string;
-    type: string;
-    createdAt: string;
-  };
-  unreadCount: number;
-  isMuted: boolean;
-  updatedAt: string;
-}
+import { View, Text, StyleSheet, FlatList, RefreshControl, Alert } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiClient } from '@/api/client';
+import { Card, Avatar } from '@/components';
+import { useTheme } from '@/theme/ThemeProvider';
+import { Conversations } from '@stack-trace/contracts';
 
 export default function ChatsScreen() {
-  const { colors, spacing, typography } = useTheme();
+  const router = useRouter();
   const queryClient = useQueryClient();
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const { theme } = useTheme();
 
-  const { data, isLoading, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useQuery({
-    queryKey: ['conversations', cursor],
-    queryFn: async () => {
-      const response = await api.get<{ data: Conversation[]; nextCursor: string | null; hasMore: boolean }>('/conversations', {
-        params: { cursor, limit: 20 },
-      });
-      return response.data;
+  const { data, isLoading, isError, fetchNextPage, hasNextPage, isFetchingNextPage } = useQuery({
+    queryKey: ['conversations'],
+    queryFn: async ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (pageParam) params.set('cursor', pageParam);
+      params.set('limit', '20');
+      const response = await apiClient.get(`/conversations?${params.toString()}`);
+      return response.data as Conversations;
     },
-    getNextPageParam: (lastPage) => lastPage.nextCursor,
-    staleTime: 1000 * 60 * 1,
+    getNextPageParam: (lastPage) => lastPage.next_cursor,
+    initialPageParam: undefined as string | undefined,
   });
 
-  const muteMutation = useMutation({
-    mutationFn: async ({ conversationId, mute }: { conversationId: string; mute: boolean }) => {
-      await api.post(`/conversations/${conversationId}/${mute ? 'mute' : 'unmute'}`, {});
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
-    },
-  });
+  const conversations = data?.pages.flatMap((page) => page.conversations) || [];
 
-  const deleteMutation = useMutation({
-    mutationFn: async (conversationId: string) => {
-      await api.delete(`/conversations/${conversationId}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
-    },
-  });
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    setCursor(null);
-    await queryClient.invalidateQueries({ queryKey: ['conversations'] });
-    setIsRefreshing(false);
+  const handleRefresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['conversations'] });
   };
 
-  const conversations = data?.pages.flatMap((page) => page.data) || [];
+  const renderConversation = ({ item }: { item: Conversations['conversations'][0] }) => {
+    const lastMessage = item.last_message;
+    const hasUnread = item.unread_count > 0;
 
-  const renderConversation = ({ item }: { item: Conversation }) => (
-    <ConversationItem
-      conversation={item}
-      onPress={() => router.push(`/conversation/${item.id}` as any)}
-      onMute={() => muteMutation.mutate({ conversationId: item.id, mute: !item.isMuted })}
-      onDelete={() => deleteMutation.mutate(item.id)}
-    />
-  );
+    return (
+      <Card
+        style={styles.conversationCard}
+        variant="elevated"
+        padding="md"
+        onPress={() => router.push(`/conversation/${item.id}` as any)}
+      >
+        <View style={styles.conversationContent}>
+          <Avatar
+            source={item.other_user.photos?.[0] ? { uri: item.other_user.photos[0] } : undefined}
+            name={item.other_user.display_name}
+            size="xl"
+          />
+          <View style={styles.conversationInfo}>
+            <View style={styles.conversationHeader}>
+              <Text style={styles.conversationName}>{item.other_user.display_name}</Text>
+              {lastMessage && (
+                <Text style={styles.conversationTime}>
+                  {formatTime(lastMessage.created_at)}
+                </Text>
+              )}
+            </View>
+            <View style={styles.conversationPreview}>
+              {lastMessage ? (
+                <>
+                  {lastMessage.message_type !== 'text' && (
+                    <Text style={styles.mediaPrefix}>
+                      {getMediaIcon(lastMessage.message_type)} {lastMessage.message_type}
+                    </Text>
+                  )}
+                  <Text
+                    style={[
+                      styles.conversationMessage,
+                      hasUnread && styles.unreadMessage,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {lastMessage.body || '[Media]'}
+                  </Text>
+                </>
+              ) : (
+                <Text style={styles.noMessages}>No messages yet</Text>
+              )}
+            </View>
+          </View>
+          {hasUnread && (
+            <View style={[styles.unreadBadge, { backgroundColor: theme.colors.primary }]}>
+              <Text style={styles.unreadBadgeText}>{item.unread_count > 9 ? '9+' : item.unread_count}</Text>
+            </View>
+          )}
+        </View>
+      </Card>
+    );
+  };
 
   if (isLoading && conversations.length === 0) {
-    return <View style={styles.loading}><Text style={styles.loadingText}>Loading conversations…</Text></View>;
+    return (
+      <View style={styles.loadingContainer}>
+        <Text style={styles.loadingText}>Loading conversations...</Text>
+      </View>
+    );
   }
 
-  if (error) {
+  if (isError) {
     return (
-      <View style={styles.error}>
-        <Text style={styles.errorText}>Failed to load chats</Text>
-        <Button onPress={handleRefresh} style={styles.retryBtn}>
-          <RefreshCw size={18} color={colors.background.primary} strokeWidth={2} />
-          Try Again
-        </Button>
+      <View style={styles.errorContainer}>
+        <Text style={styles.errorText}>Failed to load conversations</Text>
+        <Button title="Retry" onPress={handleRefresh} variant="primary" />
       </View>
     );
   }
 
   if (conversations.length === 0) {
     return (
-      <View style={styles.empty}>
-        <MessageSquare size={64} color={colors.text.tertiary} strokeWidth={1.5} />
+      <View style={styles.emptyContainer}>
         <Text style={styles.emptyTitle}>No conversations yet</Text>
-        <Text style={styles.emptyText}>Match with someone to start chatting.</Text>
+        <Text style={styles.emptyText}>
+          Match with someone to start chatting!
+        </Text>
+        <Button title="Go Discover" onPress={() => router.push('/(tabs)/discover' as any)} variant="primary" />
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Chats</Text>
-      </View>
-
-      <FlatList
-        data={conversations}
-        renderItem={renderConversation}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.list}
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefreshing}
-            onRefresh={handleRefresh}
-            colors={[colors.accent.primary]}
-            progressBackgroundColor={colors.surface.primary}
-          />
-        }
-        onEndReached={() => hasNextPage && !isFetchingNextPage && fetchNextPage()}
-        onEndReachedThreshold={0.5}
-        ListFooterComponent={
-          isFetchingNextPage && <View style={styles.loadMore}><Text style={styles.loadMoreText}>Loading more…</Text></View>
-        }
-      />
-    </View>
-  );
-}
-
-interface ConversationItemProps {
-  conversation: Conversation;
-  onPress: () => void;
-  onMute: () => void;
-  onDelete: () => void;
-}
-
-function ConversationItem({ conversation, onPress, onMute, onDelete }: ConversationItemProps) {
-  const { colors, spacing, typography } = useTheme();
-  const participant = conversation.participant;
-  const primaryPhoto = participant.photos.find((p) => p.isPrimary) || participant.photos[0];
-  const lastMessage = conversation.lastMessage;
-  const isMuted = conversation.isMuted;
-
-  const formatTime = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diff = now.getTime() - date.getTime();
-    const hours = diff / (1000 * 60 * 60);
-    if (hours < 1) return 'Just now';
-    if (hours < 24) return `${Math.floor(hours)}h`;
-    if (hours < 48) return 'Yesterday';
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  };
-
-  return (
-    <View style={styles.item} onPress={onPress}>
-      <View style={styles.avatarWrapper}>
-        <Avatar
-          source={primaryPhoto ? { uri: primaryPhoto.url } : undefined}
-          name={participant.displayName}
-          size="lg"
-          status={participant.verificationStatus === 'verified' ? 'online' : undefined}
+    <FlatList
+      data={conversations}
+      renderItem={renderConversation}
+      keyExtractor={(item) => item.id}
+      contentContainerStyle={styles.listContent}
+      refreshControl={
+        <RefreshControl
+          refreshing={isLoading}
+          onRefresh={handleRefresh}
+          colors={[theme.colors.primary]}
         />
-      </View>
-
-      <View style={styles.content}>
-        <View style={styles.headerRow}>
-          <Text style={[styles.name, { fontSize: typography['heading-sm'].size, lineHeight: typography['heading-sm'].lineHeight, fontWeight: typography['heading-sm'].weight, color: colors.text.primary }]}>
-            {participant.displayName}
-          </Text>
-          <Text style={styles.time}>{formatTime(conversation.updatedAt)}</Text>
-        </View>
-
-        <View style={styles.previewRow}>
-          {lastMessage && (
-            <>
-              {lastMessage.senderId === participant.id && <Text style={styles.senderIndicator}>● </Text>}
-              <Text style={styles.preview} numberOfLines={1}>
-                {lastMessage.type === 'image' ? '📷 Photo' : lastMessage.type === 'voice' ? '🎵 Voice message' : lastMessage.content}
-              </Text>
-            </>
-          )}
-          {!lastMessage && <Text style={styles.noMessages}>No messages yet</Text>}
-        </View>
-      </View>
-
-      <View style={styles.trailing}>
-        {conversation.unreadCount > 0 && (
-          <View style={styles.unreadBadge}>
-            <Text style={styles.unreadText}>{conversation.unreadCount > 9 ? '9+' : conversation.unreadCount}</Text>
+      }
+      ListFooterComponent={
+        hasNextPage && (
+          <View style={styles.footer}>
+            {isFetchingNextPage && <Text style={styles.loadingMore}>Loading more...</Text>}
           </View>
-        )}
-        {isMuted && <BellOff size={18} color={colors.text.tertiary} strokeWidth={2} />}
-      </View>
-    </View>
+        )
+      }
+      onEndReached={() => hasNextPage && fetchNextPage()}
+      onEndReachedThreshold={0.5}
+    />
   );
+}
+
+function formatTime(dateString: string): string {
+  const date = new Date(dateString);
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffHours = Math.floor(diffMs / 3600000);
+  const diffDays = Math.floor(diffMs / 86400000);
+
+  if (diffMins < 1) return 'now';
+  if (diffMins < 60) return `${diffMins}m`;
+  if (diffHours < 24) return `${diffHours}h`;
+  if (diffDays < 7) return `${diffDays}d`;
+  return date.toLocaleDateString();
+}
+
+function getMediaIcon(type: string): string {
+  switch (type) {
+    case 'image': return '📷';
+    case 'audio': return '🎵';
+    case 'video': return '🎥';
+    case 'file': return '📎';
+    default: return '';
+  }
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0A0A0A',
-  },
-  header: {
-    paddingHorizontal: 24,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderColor: '#2A2A2A',
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#F5F5F5',
-  },
-  list: {
-    paddingHorizontal: 16,
-  },
-  item: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderColor: '#2A2A2A',
-  },
-  avatarWrapper: {
-    flexShrink: 0,
-  },
-  content: {
-    flex: 1,
-    gap: 4,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-  },
-  name: {},
-  time: {
-    fontSize: 12,
-    color: '#808080',
-  },
-  previewRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  senderIndicator: {
-    fontSize: 10,
-    color: '#BB86FC',
-  },
-  preview: {
-    fontSize: 14,
-    color: '#B0B0B0',
-    flex: 1,
-  },
-  noMessages: {
-    fontSize: 14,
-    color: '#808080',
-    fontStyle: 'italic',
-  },
-  trailing: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexShrink: 0,
-  },
-  unreadBadge: {
-    backgroundColor: '#BB86FC',
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    minWidth: 20,
-    alignItems: 'center',
-  },
-  unreadText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#0A0A0A',
-  },
-  loading: {
+  loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
@@ -296,7 +179,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#B0B0B0',
   },
-  error: {
+  errorContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
@@ -305,11 +188,10 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 16,
-    color: '#FF5252',
+    color: '#F44336',
     textAlign: 'center',
   },
-  retryBtn: {},
-  empty: {
+  emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
@@ -320,18 +202,88 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '600',
     color: '#F5F5F5',
-  },
-  emptyText: {
-    fontSize: 14,
-    color: '#808080',
     textAlign: 'center',
   },
-  loadMore: {
+  emptyText: {
+    fontSize: 15,
+    color: '#B0B0B0',
+    textAlign: 'center',
+  },
+  listContent: {
+    padding: 16,
+    gap: 8,
+    paddingBottom: 100,
+  },
+  conversationCard: {
+    // Card handles styling
+  },
+  conversationContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  conversationInfo: {
+    flex: 1,
+    gap: 4,
+    minWidth: 0,
+  },
+  conversationHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  conversationName: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: '#F5F5F5',
+  },
+  conversationTime: {
+    fontSize: 12,
+    color: '#888888',
+    marginLeft: 8,
+  },
+  conversationPreview: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  mediaPrefix: {
+    fontSize: 13,
+    color: '#BB86FC',
+  },
+  conversationMessage: {
+    fontSize: 14,
+    color: '#B0B0B0',
+    flex: 1,
+  },
+  unreadMessage: {
+    fontWeight: '600',
+    color: '#F5F5F5',
+  },
+  noMessages: {
+    fontSize: 14,
+    color: '#888888',
+    fontStyle: 'italic',
+  },
+  unreadBadge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 6,
+  },
+  unreadBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0A0A0A',
+  },
+  footer: {
     padding: 16,
     alignItems: 'center',
   },
-  loadMoreText: {
+  loadingMore: {
     fontSize: 13,
-    color: '#808080',
+    color: '#888888',
   },
 });

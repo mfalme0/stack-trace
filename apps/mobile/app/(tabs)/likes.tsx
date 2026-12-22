@@ -1,240 +1,184 @@
-import { View, Text, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { router } from 'expo-router';
-import { Button, Card, Avatar } from '@stack-trace/design-system';
-import { Heart, X, Star, RefreshCw, UserPlus } from 'lucide-react-native';
-import { useTheme } from '@/hooks/useTheme';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '@stack-trace/api-client';
-import { createIdempotencyKey } from '@stack-trace/api-client';
+import { View, Text, StyleSheet, FlatList, RefreshControl, SegmentedControlIOS } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiClient } from '@/api/client';
+import { Button, Card, Avatar } from '@/components';
+import { useTheme } from '@/theme/ThemeProvider';
+import { IncomingLikes, OutgoingLikes } from '@stack-trace/contracts';
 import { useState } from 'react';
 
-interface IncomingLike {
-  id: string;
-  fromUser: {
-    id: string;
-    displayName: string;
-    age: number;
-    location: { area: string };
-    photos: Array<{ id: string; url: string; thumbnailUrl: string; isPrimary: boolean }>;
-    interests: Array<{ id: string; name: string }>;
-    intentions: { type: string };
-    verificationStatus: string;
-  };
-  type: 'regular' | 'super';
-  createdAt: string;
-}
+type TabType = 'incoming' | 'outgoing';
 
 export default function LikesScreen() {
-  const { colors, spacing, typography } = useTheme();
+  const router = useRouter();
   const queryClient = useQueryClient();
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const { theme } = useTheme();
+  const [activeTab, setActiveTab] = useState<TabType>('incoming');
 
-  const { data, isLoading, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useQuery({
-    queryKey: ['likes', 'incoming', cursor],
+  const { data: incomingData, isLoading: incomingLoading, isError: incomingError } = useQuery({
+    queryKey: ['likes', 'incoming'],
     queryFn: async () => {
-      const response = await api.get<{ data: IncomingLike[]; nextCursor: string | null; hasMore: boolean }>('/likes/incoming', {
-        params: { cursor, limit: 20 },
+      const response = await apiClient.get('/likes/incoming?limit=50');
+      return response.data as IncomingLikes;
+    },
+    enabled: activeTab === 'incoming',
+  });
+
+  const { data: outgoingData, isLoading: outgoingLoading, isError: outgoingError } = useQuery({
+    queryKey: ['likes', 'outgoing'],
+    queryFn: async () => {
+      const response = await apiClient.get('/likes/outgoing?limit=50');
+      return response.data as OutgoingLikes;
+    },
+    enabled: activeTab === 'outgoing',
+  });
+
+  const likes = activeTab === 'incoming' ? incomingData?.likes || [] : outgoingData?.likes || [];
+  const isLoading = activeTab === 'incoming' ? incomingLoading : outgoingLoading;
+  const isError = activeTab === 'incoming' ? incomingError : outgoingError;
+
+  const handleLikeBack = async (profileId: string, type: 'regular' | 'super' = 'regular') => {
+    try {
+      await apiClient.post(`/profiles/${profileId}/like`, {
+        type,
+        idempotencyKey: `${type}-${profileId}-${Date.now()}`,
       });
-      return response.data;
-    },
-    getNextPageParam: (lastPage) => lastPage.nextCursor,
-    staleTime: 1000 * 60 * 2,
-  });
-
-  const likeBackMutation = useMutation({
-    mutationFn: async (profileId: string) => {
-      const idempotencyKey = createIdempotencyKey();
-      await api.post(`/profiles/${profileId}/like`, {}, { idempotencyKey });
-    },
-    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['likes', 'incoming'] });
+      queryClient.invalidateQueries({ queryKey: ['likes', 'outgoing'] });
       queryClient.invalidateQueries({ queryKey: ['matches'] });
-    },
-  });
-
-  const passMutation = useMutation({
-    mutationFn: async (likeId: string) => {
-      await api.delete(`/likes/incoming/${likeId}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['likes', 'incoming'] });
-    },
-  });
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    setCursor(null);
-    await queryClient.invalidateQueries({ queryKey: ['likes', 'incoming'] });
-    setIsRefreshing(false);
+    } catch (err) {
+      console.error('Like back failed:', err);
+    }
   };
 
-  const likes = data?.pages.flatMap((page) => page.data) || [];
+  const handlePass = async (profileId: string) => {
+    try {
+      await apiClient.post(`/profiles/${profileId}/pass`, {
+        idempotencyKey: `pass-${profileId}-${Date.now()}`,
+      });
+      queryClient.invalidateQueries({ queryKey: ['likes', 'incoming'] });
+    } catch (err) {
+      console.error('Pass failed:', err);
+    }
+  };
 
-  const renderLike = ({ item }: { item: IncomingLike }) => (
-    <LikeCard
-      like={item}
-      onLikeBack={() => likeBackMutation.mutate(item.fromUser.id)}
-      onPass={() => passMutation.mutate(item.id)}
-      onViewProfile={() => router.push(`/profile/${item.fromUser.id}` as any)}
-      isLiking={likeBackMutation.variables === item.fromUser.id && likeBackMutation.isPending}
-      isPassing={passMutation.variables === item.id && passMutation.isPending}
-    />
-  );
+  const handleRefresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['likes', activeTab] });
+  };
+
+  const renderLike = ({ item }: { item: IncomingLikes['likes'][0] | OutgoingLikes['likes'][0] }) => {
+    const profile = 'actor' in item ? item.actor : item.recipient;
+    const isIncoming = activeTab === 'incoming';
+
+    return (
+      <Card style={styles.likeCard} variant="elevated" padding="md">
+        <View style={styles.likeHeader}>
+          <View style={styles.profileInfo}>
+            <Avatar
+              source={profile.photos?.[0] ? { uri: profile.photos[0] } : undefined}
+              name={profile.display_name}
+              size="lg"
+            />
+            <View style={styles.nameAge}>
+              <Text style={styles.name}>{profile.display_name}, {profile.age}</Text>
+              {profile.coarse_location_label && (
+                <Text style={styles.location}>📍 {profile.coarse_location_label}</Text>
+              )}
+            </View>
+          </View>
+          {isIncoming && item.type === 'super' && (
+            <View style={[styles.superBadge, { backgroundColor: theme.colors.primary }]}>
+              <Text style={styles.superBadgeText}>✨ Super Like</Text>
+            </View>
+          )}
+        </View>
+
+        {profile.bio && <Text style={styles.bio} numberOfLines={2}>{profile.bio}</Text>}
+
+        {isIncoming && (
+          <View style={styles.actions}>
+            <Button
+              title="Pass"
+              onPress={() => handlePass(item.actor_user_id)}
+              variant="ghost"
+              size="sm"
+              fullWidth
+              leftIcon={<Text style={{ fontSize: 16 }}>✕</Text>}
+            />
+            <Button
+              title="Like Back"
+              onPress={() => handleLikeBack(item.actor_user_id, 'regular')}
+              variant="primary"
+              size="sm"
+              fullWidth
+              leftIcon={<Text style={{ fontSize: 16 }}>♥</Text>}
+            />
+          </View>
+        )}
+      </Card>
+    );
+  };
 
   if (isLoading && likes.length === 0) {
-    return <View style={styles.loading}><Text style={styles.loadingText}>Loading likes…</Text></View>;
-  }
-
-  if (error) {
     return (
-      <View style={styles.error}>
-        <Text style={styles.errorText}>Failed to load likes</Text>
-        <Button onPress={handleRefresh} style={styles.retryBtn}>
-          <RefreshCw size={18} color={colors.background.primary} strokeWidth={2} />
-          Try Again
-        </Button>
+      <View style={styles.loadingContainer}>
+        <Text style={styles.loadingText}>Loading likes...</Text>
       </View>
     );
   }
 
-  if (likes.length === 0) {
+  if (isError) {
     return (
-      <View style={styles.empty}>
-        <Heart size={64} color={colors.text.tertiary} strokeWidth={1.5} />
-        <Text style={styles.emptyTitle}>No incoming likes yet</Text>
-        <Text style={styles.emptyText}>When someone likes you, they'll appear here — for free.</Text>
+      <View style={styles.errorContainer}>
+        <Text style={styles.errorText}>Failed to load likes</Text>
+        <Button title="Retry" onPress={handleRefresh} variant="primary" />
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Likes</Text>
-        <Text style={styles.headerCount}>{likes.length} {likes.length === 1 ? 'like' : 'likes'}</Text>
+      <View style={styles.tabBar}>
+        <SegmentedControlIOS
+          values={['Incoming', 'Outgoing']}
+          selectedIndex={activeTab === 'incoming' ? 0 : 1}
+          onChange={(e) => setActiveTab(e.nativeEvent.selectedSegmentIndex === 0 ? 'incoming' : 'outgoing')}
+          selectedTextColor={theme.colors.onPrimary}
+          tintColor={theme.colors.primary}
+        />
       </View>
 
-      <FlatList
-        data={likes}
-        renderItem={renderLike}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.list}
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefreshing}
-            onRefresh={handleRefresh}
-            colors={[colors.accent.primary]}
-            progressBackgroundColor={colors.surface.primary}
-          />
-        }
-        onEndReached={() => hasNextPage && !isFetchingNextPage && fetchNextPage()}
-        onEndReachedThreshold={0.5}
-        ListFooterComponent={
-          isFetchingNextPage && <View style={styles.loadMore}><Text style={styles.loadMoreText}>Loading more…</Text></View>
-        }
-      />
+      {likes.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyTitle}>
+            {activeTab === 'incoming' ? 'No incoming likes yet' : "You haven't liked anyone yet"}
+          </Text>
+          <Text style={styles.emptyText}>
+            {activeTab === 'incoming'
+              ? 'When someone likes you, they\'ll appear here for free!'
+              : 'Start discovering people and like their profiles.'}
+          </Text>
+          {activeTab === 'outgoing' && (
+            <Button title="Go Discover" onPress={() => router.push('/(tabs)/discover' as any)} variant="primary" />
+          )}
+        </View>
+      ) : (
+        <FlatList
+          data={likes}
+          renderItem={renderLike}
+          keyExtractor={(item) => 'actor_user_id' in item ? item.actor_user_id : item.recipient_user_id}
+          contentContainerStyle={styles.listContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={isLoading}
+              onRefresh={handleRefresh}
+              colors={[theme.colors.primary]}
+            />
+          }
+        />
+      )}
     </View>
   );
-}
-
-interface LikeCardProps {
-  like: IncomingLike;
-  onLikeBack: () => void;
-  onPass: () => void;
-  onViewProfile: () => void;
-  isLiking: boolean;
-  isPassing: boolean;
-}
-
-function LikeCard({ like, onLikeBack, onPass, onViewProfile, isLiking, isPassing }: LikeCardProps) {
-  const { colors, spacing, typography } = useTheme();
-  const user = like.fromUser;
-  const primaryPhoto = user.photos.find((p) => p.isPrimary) || user.photos[0];
-  const isSuper = like.type === 'super';
-
-  return (
-    <Card variant="elevated" style={styles.card} onPress={onViewProfile}>
-      <View style={styles.cardContent}>
-        <View style={styles.avatarWrapper}>
-          <Avatar
-            source={primaryPhoto ? { uri: primaryPhoto.url } : undefined}
-            name={user.displayName}
-            size="xl"
-            status={user.verificationStatus === 'verified' ? 'online' : undefined}
-          />
-          {isSuper && (
-            <View style={styles.superBadge}>
-              <Star size={14} color={colors.accent.primary} strokeWidth={2} />
-              <Text style={styles.superText}>Super Like</Text>
-            </View>
-          )}
-        </View>
-
-        <View style={styles.info}>
-          <View style={styles.nameRow}>
-            <Text style={[styles.name, { fontSize: typography['heading-md'].size, lineHeight: typography['heading-md'].lineHeight, fontWeight: typography['heading-md'].weight, color: colors.text.primary }]}>
-              {user.displayName}, {user.age}
-            </Text>
-            <Text style={styles.location}>{user.location.area}</Text>
-          </View>
-
-          <Text style={styles.intention}>{getIntentionLabel(user.intentions.type)}</Text>
-
-          {user.interests.length > 0 && (
-            <View style={styles.interests}>
-              {user.interests.slice(0, 3).map((interest) => (
-                <View key={interest.id} style={styles.interestChip}>
-                  <Text style={styles.interestText}>{interest.name}</Text>
-                </View>
-              ))}
-              {user.interests.length > 3 && (
-                <View style={styles.moreInterests}>
-                  <Text style={styles.moreText}>+{user.interests.length - 3} more</Text>
-                </View>
-              )}
-            </View>
-          )}
-        </View>
-      </View>
-
-      <View style={styles.actions}>
-        <Button
-          variant="outline"
-          size="md"
-          onPress={onPass}
-          loading={isPassing}
-          disabled={isPassing || isLiking}
-          leftIcon={<X size={18} color={colors.text.secondary} strokeWidth={2} />}
-          accessibilityLabel="Pass"
-        >
-          Pass
-        </Button>
-        <Button
-          variant="primary"
-          size="md"
-          onPress={onLikeBack}
-          loading={isLiking}
-          disabled={isLiking || isPassing}
-          leftIcon={<Heart size={18} color={colors.background.primary} strokeWidth={2} />}
-          accessibilityLabel="Like Back"
-        >
-          Like Back
-        </Button>
-      </View>
-    </Card>
-  );
-}
-
-function getIntentionLabel(type: string): string {
-  const labels: Record<string, string> = {
-    long_term: 'Long-term relationship',
-    short_term: 'Short-term dating',
-    casual: 'Casual connection',
-    friendship: 'Friendship first',
-    exploring: 'Still exploring',
-  };
-  return labels[type] || type;
 }
 
 const styles = StyleSheet.create({
@@ -242,108 +186,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#0A0A0A',
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderColor: '#2A2A2A',
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#F5F5F5',
-  },
-  headerCount: {
-    fontSize: 14,
-    color: '#808080',
-  },
-  list: {
+  tabBar: {
     padding: 16,
-    gap: 12,
   },
-  card: {
-    width: '100%',
-  },
-  cardContent: {
-    flexDirection: 'row',
-    gap: 16,
-  },
-  avatarWrapper: {
-    position: 'relative',
-    flexShrink: 0,
-  },
-  superBadge: {
-    position: 'absolute',
-    bottom: -4,
-    right: -4,
-    backgroundColor: colors.accent.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-  },
-  superText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#0A0A0A',
-  },
-  info: {
-    flex: 1,
-    gap: 8,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-  },
-  name: {},
-  location: {
-    fontSize: 13,
-    color: '#808080',
-  },
-  intention: {
-    fontSize: 13,
-    color: '#BB86FC',
-    fontWeight: '500',
-  },
-  interests: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  interestChip: {
-    backgroundColor: '#2A2A2A',
-    borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  interestText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: '#F5F5F5',
-  },
-  moreInterests: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  moreText: {
-    fontSize: 12,
-    color: '#808080',
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 8,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderColor: '#2A2A2A',
-  },
-  loading: {
+  loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
@@ -352,7 +198,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#B0B0B0',
   },
-  error: {
+  errorContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
@@ -361,11 +207,10 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 16,
-    color: '#FF5252',
+    color: '#F44336',
     textAlign: 'center',
   },
-  retryBtn: {},
-  empty: {
+  emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
@@ -376,18 +221,64 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '600',
     color: '#F5F5F5',
-  },
-  emptyText: {
-    fontSize: 14,
-    color: '#808080',
     textAlign: 'center',
   },
-  loadMore: {
-    padding: 16,
-    alignItems: 'center',
+  emptyText: {
+    fontSize: 15,
+    color: '#B0B0B0',
+    textAlign: 'center',
   },
-  loadMoreText: {
+  listContent: {
+    padding: 16,
+    gap: 12,
+    paddingBottom: 100,
+  },
+  likeCard: {
+    // Card handles styling
+  },
+  likeHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+  },
+  profileInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  nameAge: {
+    gap: 2,
+  },
+  name: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#F5F5F5',
+  },
+  location: {
     fontSize: 13,
-    color: '#808080',
+    color: '#B0B0B0',
+  },
+  superBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  superBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#0A0A0A',
+  },
+  bio: {
+    fontSize: 14,
+    color: '#B0B0B0',
+    lineHeight: 20,
+    marginBottom: 8,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
   },
 });
