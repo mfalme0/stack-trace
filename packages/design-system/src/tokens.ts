@@ -150,13 +150,41 @@ export const breakpoints = {
 
 export const animation = {
   duration: {
+    instant: 0,
     fast: 150,
     normal: 250,
     slow: 350,
+    slower: 500,
+    cinematic: 800,
   },
   easing: {
+    linear: 'linear',
     easeOut: 'cubic-bezier(0.25, 0.46, 0.45, 0.94)',
+    easeIn: 'cubic-bezier(0.55, 0.055, 0.675, 0.19)',
     easeInOut: 'cubic-bezier(0.4, 0, 0.2, 1)',
+    spring: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+    bounce: 'cubic-bezier(0.68, -0.55, 0.265, 1.55)',
+    sharp: 'cubic-bezier(0.4, 0, 0.6, 1)',
+  },
+  spring: {
+    gentle: { damping: 20, stiffness: 150 },
+    wobbly: { damping: 10, stiffness: 180 },
+    stiff: { damping: 25, stiffness: 300 },
+    bouncy: { damping: 8, stiffness: 120 },
+    smooth: { damping: 15, stiffness: 100 },
+  },
+  stagger: {
+    fast: 50,
+    normal: 80,
+    slow: 120,
+  },
+  // Micro-interaction durations (ms)
+  micro: {
+    tap: 80,
+    press: 120,
+    hover: 150,
+    focus: 100,
+    ripple: 300,
   },
 } as const;
 

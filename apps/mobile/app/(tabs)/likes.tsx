@@ -2,10 +2,10 @@ import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { SegmentedControlIOS } from 'react-native';
 import { apiClient } from '@/api/client';
 import { IncomingLikesList, OutgoingLikesList } from '@/features/likes';
 import { useTheme } from '@/theme/ThemeProvider';
+import { SegmentedControl } from '@/components';
 
 type TabType = 'incoming' | 'outgoing';
 
@@ -47,12 +47,10 @@ export default function LikesScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.tabBar}>
-        <SegmentedControlIOS
+        <SegmentedControl
           values={['Incoming', 'Outgoing']}
           selectedIndex={activeTab === 'incoming' ? 0 : 1}
-          onChange={(e) =>
-            setActiveTab(e.nativeEvent.selectedSegmentIndex === 0 ? 'incoming' : 'outgoing')
-          }
+          onChange={(index) => setActiveTab(index === 0 ? 'incoming' : 'outgoing')}
           selectedTextColor={theme.colors.onPrimary}
           tintColor={theme.colors.primary}
           accessibilityLabel="Filter likes"

@@ -32,7 +32,7 @@ export function LikeCard({
       variant="elevated"
       padding="md"
       onPress={handleProfilePress}
-      accessibilityLabel={`${profile.display_name}'s profile`}
+      accessibilityRole="button"
       testID={`like-card-${isIncoming ? 'incoming' : 'outgoing'}-${isIncoming ? item.actor_user_id : item.recipient_user_id}`}
     >
       <View style={styles.header}>
@@ -41,7 +41,6 @@ export function LikeCard({
             source={profile.photos?.[0] ? { uri: profile.photos[0] } : undefined}
             name={profile.display_name}
             size="lg"
-            accessibilityLabel={profile.display_name}
             testID={`avatar-${isIncoming ? 'incoming' : 'outgoing'}-${isIncoming ? item.actor_user_id : item.recipient_user_id}`}
           />
           <View style={styles.nameAge}>

@@ -3,9 +3,16 @@ import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { Button, Card, Avatar, Input } from '@/components';
+import { 
+  FadeIn, 
+  SlideIn, 
+  PressableScale,
+  ScaleIn,
+  Skeleton 
+} from '@stack-trace/design-system/motion';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Profile } from '@stack-trace/contracts';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -70,7 +77,8 @@ export default function ProfileScreen() {
   if (isLoading && !profile) {
     return (
       <View style={styles.loadingContainer}>
-        <Text style={styles.loadingText}>Loading profile...</Text>
+        <Skeleton width="60%" height={24} />
+        <Skeleton width="80%" height={16} style={{ marginTop: 8 }} />
       </View>
     );
   }
@@ -85,191 +93,290 @@ export default function ProfileScreen() {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Profile Header */}
-      <Card style={styles.headerCard} variant="elevated" padding="lg">
-        <View style={styles.headerContent}>
-          <Avatar
-            source={profile?.photos?.[0] ? { uri: profile.photos[0] } : undefined}
-            name={profile?.display_name}
-            size="xxl"
-          />
-          <View style={styles.headerInfo}>
-            <Text style={styles.displayName}>{profile?.display_name}</Text>
-            <Text style={styles.verificationBadge}>✓ Verified</Text>
-            {wallet && wallet.cached_balance > 0 && (
-              <View style={styles.creditsRow}>
-                <Text style={styles.creditsText}>✨ {wallet.cached_balance} Super Likes</Text>
-                <Button
-                  title="Buy More"
-                  onPress={() => router.push('/purchases' as any)}
-                  variant="outline"
-                  size="sm"
+    <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      {/* Profile Header with entrance animation */}
+      <FadeIn delay={100} duration={400}>
+        <SlideIn direction="up" delay={100} distance={20} duration={400}>
+          <ScaleIn delay={200} duration={500}>
+            <Card style={styles.headerCard} variant="elevated" padding="lg">
+              <View style={styles.headerContent}>
+                <Avatar
+                  source={profile?.photos?.[0] ? { uri: profile.photos[0] } : undefined}
+                  name={profile?.display_name}
+                  size="xxl"
                 />
+                <View style={styles.headerInfo}>
+                  <FadeIn delay={300} duration={300}>
+                    <Text style={styles.displayName}>{profile?.display_name}</Text>
+                  </FadeIn>
+                  <FadeIn delay={350} duration={300}>
+                    <Text style={styles.verificationBadge}>✓ Verified</Text>
+                  </FadeIn>
+                  {wallet && wallet.cached_balance > 0 && (
+                    <FadeIn delay={400} duration={300}>
+                      <View style={styles.creditsRow}>
+                        <Text style={styles.creditsText}>✨ {wallet.cached_balance} Super Likes</Text>
+                        <PressableScale
+                          onPress={() => router.push('/purchases' as any)}
+                          scaleOnPress={0.95}
+                        >
+                          <Button
+                            title="Buy More"
+                            onPress={() => router.push('/purchases' as any)}
+                            variant="outline"
+                            size="sm"
+                          />
+                        </PressableScale>
+                      </View>
+                    </FadeIn>
+                  )}
+                </View>
               </View>
-            )}
-          </View>
-        </View>
-      </Card>
+            </Card>
+          </ScaleIn>
+        </SlideIn>
+      </FadeIn>
 
       {/* Basic Info */}
-      <Card style={styles.sectionCard} variant="elevated" padding="md">
-        <Text style={styles.sectionTitle}>About</Text>
-        {editMode ? (
-          <>
-            <Input
-              label="Display Name"
-              value={formData.display_name}
-              onChangeText={(v) => setFormData({ ...formData, display_name: v })}
-              required
-            />
-            <Input
-              label="Bio"
-              value={formData.bio}
-              onChangeText={(v) => setFormData({ ...formData, bio: v })}
-              multiline
-              numberOfLines={4}
-              placeholder="Tell people about yourself..."
-            />
-            <Input
-              label="Relationship Intention"
-              value={formData.relationship_intention}
-              onChangeText={(v) => setFormData({ ...formData, relationship_intention: v })}
-              placeholder="What are you looking for?"
-            />
-            <Input
-              label="Location (approximate)"
-              value={formData.coarse_location_label}
-              onChangeText={(v) => setFormData({ ...formData, coarse_location_label: v })}
-              placeholder="e.g., Nairobi, Kenya"
-            />
-          </>
-        ) : (
-          <>
-            {profile?.bio && <Text style={styles.bio}>{profile.bio}</Text>}
-            {profile?.relationship_intention && (
-              <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>Looking for:</Text>
-                <Text style={styles.infoValue}>{profile.relationship_intention}</Text>
-              </View>
+      <FadeIn delay={200} duration={300}>
+        <SlideIn direction="up" delay={200} distance={20} duration={300}>
+          <Card style={styles.sectionCard} variant="elevated" padding="md">
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>About</Text>
+              <PressableScale
+                onPress={() => setEditMode(!editMode)}
+                scaleOnPress={0.95}
+              >
+                <Button
+                  title={editMode ? 'Done' : 'Edit'}
+                  onPress={() => setEditMode(!editMode)}
+                  variant={editMode ? 'primary' : 'ghost'}
+                  size="sm"
+                />
+              </PressableScale>
+            </View>
+
+            {editMode ? (
+              <>
+                <FadeIn delay={100} duration={300}>
+                  <Input
+                    label="Display Name"
+                    value={formData.display_name}
+                    onChangeText={(v) => setFormData({ ...formData, display_name: v })}
+                    required
+                  />
+                </FadeIn>
+                <FadeIn delay={150} duration={300}>
+                  <Input
+                    label="Bio"
+                    value={formData.bio}
+                    onChangeText={(v) => setFormData({ ...formData, bio: v })}
+                    multiline
+                    numberOfLines={4}
+                    placeholder="Tell people about yourself..."
+                  />
+                </FadeIn>
+                <FadeIn delay={200} duration={300}>
+                  <Input
+                    label="Relationship Intention"
+                    value={formData.relationship_intention}
+                    onChangeText={(v) => setFormData({ ...formData, relationship_intention: v })}
+                    placeholder="What are you looking for?"
+                  />
+                </FadeIn>
+                <FadeIn delay={250} duration={300}>
+                  <Input
+                    label="Location (approximate)"
+                    value={formData.coarse_location_label}
+                    onChangeText={(v) => setFormData({ ...formData, coarse_location_label: v })}
+                    placeholder="e.g., Nairobi, Kenya"
+                  />
+                </FadeIn>
+              </>
+            ) : (
+              <>
+                {profile?.bio && (
+                  <FadeIn delay={100} duration={300}>
+                    <Text style={styles.bio}>{profile.bio}</Text>
+                  </FadeIn>
+                )}
+                {profile?.relationship_intention && (
+                  <FadeIn delay={150} duration={300}>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.infoLabel}>Looking for:</Text>
+                      <Text style={styles.infoValue}>{profile.relationship_intention}</Text>
+                    </View>
+                  </FadeIn>
+                )}
+                {profile?.coarse_location_label && (
+                  <FadeIn delay={200} duration={300}>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.infoLabel}>Location:</Text>
+                      <Text style={styles.infoValue}>📍 {profile.coarse_location_label}</Text>
+                    </View>
+                  </FadeIn>
+                )}
+              </>
             )}
-            {profile?.coarse_location_label && (
-              <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>Location:</Text>
-                <Text style={styles.infoValue}>📍 {profile.coarse_location_label}</Text>
-              </View>
-            )}
-          </>
-        )}
-      </Card>
+          </Card>
+        </SlideIn>
+      </FadeIn>
 
       {/* Discovery Preferences */}
-      <Card style={styles.sectionCard} variant="elevated" padding="md">
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Discovery</Text>
-          <Button
-            title={editMode ? 'Done' : 'Edit'}
-            onPress={() => setEditMode(!editMode)}
-            variant={editMode ? 'primary' : 'ghost'}
-            size="sm"
-          />
-        </View>
-
-        {editMode ? (
-          <>
-            <Input
-              label="Minimum Age"
-              value={formData.discoverable ? '18' : ''}
-              onChangeText={() => {}}
-              placeholder="18"
-              keyboardType="numeric"
-            />
-            <Input
-              label="Maximum Age"
-              value={formData.discoverable ? '100' : ''}
-              onChangeText={() => {}}
-              placeholder="100"
-              keyboardType="numeric"
-            />
-            <Input
-              label="Max Distance (km)"
-              value={formData.discoverable ? '50' : ''}
-              onChangeText={() => {}}
-              placeholder="50"
-              keyboardType="numeric"
-            />
-          </>
-        ) : (
-          <>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Age Range:</Text>
-              <Text style={styles.infoValue}>18 - 100</Text>
+      <FadeIn delay={300} duration={300}>
+        <SlideIn direction="up" delay={300} distance={20} duration={300}>
+          <Card style={styles.sectionCard} variant="elevated" padding="md">
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Discovery</Text>
+              <PressableScale
+                onPress={() => setEditMode(!editMode)}
+                scaleOnPress={0.95}
+              >
+                <Button
+                  title={editMode ? 'Done' : 'Edit'}
+                  onPress={() => setEditMode(!editMode)}
+                  variant={editMode ? 'primary' : 'ghost'}
+                  size="sm"
+                />
+              </PressableScale>
             </View>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Max Distance:</Text>
-              <Text style={styles.infoValue}>50 km</Text>
-            </View>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Visible:</Text>
-              <Text style={styles.infoValue}>
-                {profile?.discoverable ? 'Yes' : 'No (Hidden)'}
-              </Text>
-            </View>
-          </>
-        )}
 
-        {!editMode && (
-          <Button
-            title="Edit Profile"
-            onPress={() => setEditMode(true)}
-            variant="primary"
-            fullWidth
-            style={styles.editButton}
-          />
-        )}
+            {editMode ? (
+              <>
+                <FadeIn delay={100} duration={300}>
+                  <Input
+                    label="Minimum Age"
+                    value={formData.discoverable ? '18' : ''}
+                    onChangeText={() => {}}
+                    placeholder="18"
+                    keyboardType="numeric"
+                  />
+                </FadeIn>
+                <FadeIn delay={150} duration={300}>
+                  <Input
+                    label="Maximum Age"
+                    value={formData.discoverable ? '100' : ''}
+                    onChangeText={() => {}}
+                    placeholder="100"
+                    keyboardType="numeric"
+                  />
+                </FadeIn>
+                <FadeIn delay={200} duration={300}>
+                  <Input
+                    label="Max Distance (km)"
+                    value={formData.discoverable ? '50' : ''}
+                    onChangeText={() => {}}
+                    placeholder="50"
+                    keyboardType="numeric"
+                  />
+                </FadeIn>
+              </>
+            ) : (
+              <>
+                <FadeIn delay={100} duration={300}>
+                  <View style={styles.infoRow}>
+                    <Text style={styles.infoLabel}>Age Range:</Text>
+                    <Text style={styles.infoValue}>18 - 100</Text>
+                  </View>
+                </FadeIn>
+                <FadeIn delay={150} duration={300}>
+                  <View style={styles.infoRow}>
+                    <Text style={styles.infoLabel}>Max Distance:</Text>
+                    <Text style={styles.infoValue}>50 km</Text>
+                  </View>
+                </FadeIn>
+                <FadeIn delay={200} duration={300}>
+                  <View style={styles.infoRow}>
+                    <Text style={styles.infoLabel}>Visible:</Text>
+                    <Text style={styles.infoValue}>
+                      {profile?.discoverable ? 'Yes' : 'No (Hidden)'}
+                    </Text>
+                  </View>
+                </FadeIn>
+              </>
+            )}
 
-        {editMode && (
-          <View style={styles.editActions}>
-            <Button title="Cancel" onPress={() => setEditMode(false)} variant="ghost" fullWidth />
-            <Button title="Save" onPress={handleSave} variant="primary" fullWidth />
-          </View>
-        )}
-      </Card>
+            {!editMode && (
+              <FadeIn delay={300} duration={300}>
+                <PressableScale
+                  onPress={() => setEditMode(true)}
+                  scaleOnPress={0.98}
+                >
+                  <Button
+                    title="Edit Profile"
+                    onPress={() => setEditMode(true)}
+                    variant="primary"
+                    fullWidth
+                    style={styles.editButton}
+                  />
+                </PressableScale>
+              </FadeIn>
+            )}
+
+            {editMode && (
+              <FadeIn delay={300} duration={300}>
+                <View style={styles.editActions}>
+                  <PressableScale onPress={() => setEditMode(false)} scaleOnPress={0.98}>
+                    <Button title="Cancel" onPress={() => setEditMode(false)} variant="ghost" fullWidth />
+                  </PressableScale>
+                  <PressableScale onPress={handleSave} scaleOnPress={0.98}>
+                    <Button title="Save" onPress={handleSave} variant="primary" fullWidth />
+                  </PressableScale>
+                </View>
+              </FadeIn>
+            )}
+          </Card>
+        </SlideIn>
+      </FadeIn>
 
       {/* Actions */}
-      <Card style={styles.sectionCard} variant="elevated" padding="md">
-        <Text style={styles.sectionTitle}>Account</Text>
-        <Button
-          title="Purchases & Super Likes"
-          onPress={() => router.push('/purchases' as any)}
-          variant="outline"
-          fullWidth
-          leftIcon={<Text style={{ fontSize: 18 }}>✨</Text>}
-        />
-        <Button
-          title="Settings"
-          onPress={() => router.push('/settings' as any)}
-          variant="outline"
-          fullWidth
-          leftIcon={<Text style={{ fontSize: 18 }}>⚙️</Text>}
-        />
-        <Button
-          title="Help & Safety"
-          onPress={() => router.push('/settings/safety' as any)}
-          variant="outline"
-          fullWidth
-          leftIcon={<Text style={{ fontSize: 18 }}>🛡️</Text>}
-        />
-        <Button
-          title="Logout"
-          onPress={handleLogout}
-          variant="danger"
-          fullWidth
-          leftIcon={<Text style={{ fontSize: 18 }}>🚪</Text>}
-        />
-      </Card>
+      <FadeIn delay={400} duration={300}>
+        <SlideIn direction="up" delay={400} distance={20} duration={300}>
+          <Card style={styles.sectionCard} variant="elevated" padding="md">
+            <Text style={styles.sectionTitle}>Account</Text>
+            <PressableScale onPress={() => router.push('/purchases' as any)} scaleOnPress={0.98}>
+              <Button
+                title="Purchases & Super Likes"
+                onPress={() => router.push('/purchases' as any)}
+                variant="outline"
+                fullWidth
+                leftIcon={<Text style={{ fontSize: 18 }}>✨</Text>}
+              />
+            </PressableScale>
+            <PressableScale onPress={() => router.push('/settings' as any)} scaleOnPress={0.98}>
+              <Button
+                title="Settings"
+                onPress={() => router.push('/settings' as any)}
+                variant="outline"
+                fullWidth
+                leftIcon={<Text style={{ fontSize: 18 }}>⚙️</Text>}
+              />
+            </PressableScale>
+            <PressableScale onPress={() => router.push('/settings/safety' as any)} scaleOnPress={0.98}>
+              <Button
+                title="Help & Safety"
+                onPress={() => router.push('/settings/safety' as any)}
+                variant="outline"
+                fullWidth
+                leftIcon={<Text style={{ fontSize: 18 }}>🛡️</Text>}
+              />
+            </PressableScale>
+            <PressableScale onPress={handleLogout} scaleOnPress={0.98}>
+              <Button
+                title="Logout"
+                onPress={handleLogout}
+                variant="danger"
+                fullWidth
+                leftIcon={<Text style={{ fontSize: 18 }}>🚪</Text>}
+              />
+            </PressableScale>
+          </Card>
+        </SlideIn>
+      </FadeIn>
 
-      <Text style={styles.versionText}>Stack Trace v0.1.0</Text>
+      <FadeIn delay={500} duration={300}>
+        <Text style={styles.versionText}>Stack Trace v0.1.0</Text>
+      </FadeIn>
     </ScrollView>
   );
 }
@@ -288,6 +395,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    gap: 16,
   },
   loadingText: {
     fontSize: 16,

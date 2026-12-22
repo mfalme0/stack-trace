@@ -5,3 +5,4 @@ export * from './Modal';
 export * from './Avatar';
 export * from './AuthGuard';
 export * from './VerifiedGuard';
+export * from './SegmentedControl';

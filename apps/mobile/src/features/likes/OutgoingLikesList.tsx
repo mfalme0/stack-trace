@@ -48,6 +48,17 @@ export function OutgoingLikesList({ onProfilePress }: OutgoingLikesListProps) {
     />
   );
 
+  const renderFooter = () => {
+    if (!hasNextPage) return null;
+    return (
+      <View style={styles.footer} testID="outgoing-likes-footer">
+        {isFetchingNextPage && (
+          <ActivityIndicator size="small" color={theme.colors.primary} />
+        )}
+      </View>
+    );
+  };
+
   if (isLoading && likes.length === 0) {
     return (
       <View style={styles.loadingContainer} testID="outgoing-likes-loading">
@@ -90,15 +101,7 @@ export function OutgoingLikesList({ onProfilePress }: OutgoingLikesListProps) {
           colors={[theme.colors.primary]}
         />
       }
-      ListFooterComponent={
-        hasNextPage && (
-          <View style={styles.footer} testID="outgoing-likes-footer">
-            {isFetchingNextPage && (
-              <ActivityIndicator size="small" color={theme.colors.primary} />
-            )}
-          </View>
-        )
-      }
+      ListFooterComponent={renderFooter}
       onEndReached={() => hasNextPage && fetchNextPage()}
       onEndReachedThreshold={0.5}
       testID="outgoing-likes-list"

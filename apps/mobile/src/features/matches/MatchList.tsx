@@ -11,9 +11,10 @@ import { Button } from '@/components';
 
 interface MatchListProps {
   onRefresh?: () => void;
+  onNewMatch?: (userName?: string) => void;
 }
 
-export function MatchList({ onRefresh }: MatchListProps) {
+export function MatchList({ onRefresh, onNewMatch }: MatchListProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { theme } = useTheme();
@@ -21,6 +22,7 @@ export function MatchList({ onRefresh }: MatchListProps) {
   const [unmatchConfirmMatchId, setUnmatchConfirmMatchId] = React.useState<string | null>(null);
   const [unmatchLoading, setUnmatchLoading] = React.useState<string | null>(null);
   const [openChatLoading, setOpenChatLoading] = React.useState<string | null>(null);
+  const [lastMatchesCount, setLastMatchesCount] = React.useState(0);
 
   const { data, isLoading, isError, fetchNextPage, hasNextPage, isFetchingNextPage, refetch } = useQuery({
     queryKey: ['matches'],
@@ -36,6 +38,20 @@ export function MatchList({ onRefresh }: MatchListProps) {
   });
 
   const matches = data?.pages.flatMap((page) => page.matches) || [];
+
+  // Detect new matches
+  React.useEffect(() => {
+    if (matches.length > lastMatchesCount && lastMatchesCount > 0 && onNewMatch) {
+      const newMatch = matches[0]; // Most recent match is first
+      const otherUser = newMatch?.other_user;
+      if (otherUser?.display_name) {
+        onNewMatch(otherUser.display_name);
+      } else {
+        onNewMatch();
+      }
+    }
+    setLastMatchesCount(matches.length);
+  }, [matches, lastMatchesCount, onNewMatch]);
 
   const unmatchMutation = useMutation({
     mutationFn: async (matchId: string) => {

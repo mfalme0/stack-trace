@@ -1,5 +1,5 @@
 import { View, Text, StyleSheet, FlatList, RefreshControl, ActivityIndicator } from 'react-native';
-import { useQuery, useQueryClient, useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { useTheme } from '@/theme/ThemeProvider';
 import { IncomingLikes, IncomingLike } from '@stack-trace/contracts';
@@ -24,7 +24,6 @@ export function IncomingLikesList({
     data,
     isLoading,
     isError,
-    error,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -57,6 +56,17 @@ export function IncomingLikesList({
       onProfilePress={onProfilePress}
     />
   );
+
+  const renderFooter = () => {
+    if (!hasNextPage) return null;
+    return (
+      <View style={styles.footer} testID="incoming-likes-footer">
+        {isFetchingNextPage && (
+          <ActivityIndicator size="small" color={theme.colors.primary} />
+        )}
+      </View>
+    );
+  };
 
   if (isLoading && likes.length === 0) {
     return (
@@ -100,15 +110,7 @@ export function IncomingLikesList({
           colors={[theme.colors.primary]}
         />
       }
-      ListFooterComponent={
-        hasNextPage && (
-          <View style={styles.footer} testID="incoming-likes-footer">
-            {isFetchingNextPage && (
-              <ActivityIndicator size="small" color={theme.colors.primary} />
-            )}
-          </View>
-        )
-      }
+      ListFooterComponent={renderFooter}
       onEndReached={() => hasNextPage && fetchNextPage()}
       onEndReachedThreshold={0.5}
       testID="incoming-likes-list"

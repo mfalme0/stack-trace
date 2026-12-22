@@ -36,24 +36,120 @@ export function MessageBubble({
     switch (deliveryStatus) {
       case 'sending':
         return (
-          <View style={[styles.statusIcon, styles.statusSending]} />
+          <View style={getStyles().statusSending} />
         );
       case 'sent':
         return (
-          <View style={[styles.statusIcon, styles.statusSent]} />
+          <View style={getStyles().statusSent} />
         );
       case 'delivered':
         return (
-          <View style={[styles.statusIcon, styles.statusDelivered]} />
+          <View style={getStyles().statusDelivered} />
         );
       case 'read':
         return (
-          <View style={[styles.statusIcon, styles.statusRead]} />
+          <View style={getStyles().statusRead} />
         );
       default:
         return null;
     }
   };
+
+  const getStyles = () => StyleSheet.create({
+    messageContainer: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+      maxWidth: '85%',
+      marginVertical: 2,
+    },
+    ownMessage: {
+      alignSelf: 'flex-end',
+      flexDirection: 'row-reverse',
+    },
+    otherMessage: {
+      alignSelf: 'flex-start',
+    },
+    senderAvatar: {
+      marginBottom: 4,
+      flexShrink: 0,
+    },
+    messageBubbleWrapper: {
+      flex: 1,
+      maxWidth: '100%',
+    },
+    ownBubbleWrapper: {
+      alignItems: 'flex-end',
+    },
+    otherBubbleWrapper: {
+      alignItems: 'flex-start',
+    },
+    messageBubble: {
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      borderRadius: 18,
+      minWidth: 50,
+      maxWidth: '100%',
+    },
+    ownBubble: {
+      backgroundColor: colors.primary,
+      borderBottomRightRadius: 4,
+    },
+    otherBubble: {
+      backgroundColor: colors.surfaceElevated,
+      borderBottomLeftRadius: 4,
+    },
+    unreadBubble: {
+      borderWidth: 1,
+      borderColor: colors.primary,
+    },
+    messageText: {
+      fontSize: typography.fontSize.md,
+      lineHeight: typography.lineHeight.md,
+    },
+    ownText: {
+      color: colors.onPrimary,
+    },
+    otherText: {
+      color: colors.onSurface,
+    },
+    timeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      gap: 4,
+      marginTop: 4,
+    },
+    messageTime: {
+      fontSize: typography.fontSize.xs,
+      textAlign: 'right',
+    },
+    ownTime: {
+      color: `${colors.onPrimary}99`, // 60% opacity
+    },
+    otherTime: {
+      color: `${colors.onSurfaceVariant}CC`, // 80% opacity
+    },
+    statusIcon: {
+      width: 14,
+      height: 14,
+      borderRadius: 7,
+      marginLeft: 2,
+    },
+    statusSending: {
+      backgroundColor: `${colors.onPrimary}66`, // 40% opacity
+    },
+    statusSent: {
+      backgroundColor: `${colors.onPrimary}80`, // 50% opacity
+    },
+    statusDelivered: {
+      backgroundColor: `${colors.onPrimary}99`, // 60% opacity
+    },
+    statusRead: {
+      backgroundColor: colors.primary,
+    },
+  });
+
+  const styles = getStyles();
 
   return (
     <View
@@ -117,99 +213,5 @@ export function MessageBubble({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  messageContainer: {
-    flexDirection: 'row',
-    gap: 8,
-    maxWidth: '85%',
-    marginVertical: 2,
-  },
-  ownMessage: {
-    alignSelf: 'flex-end',
-    flexDirection: 'row-reverse',
-  },
-  otherMessage: {
-    alignSelf: 'flex-start',
-  },
-  senderAvatar: {
-    marginBottom: 4,
-    flexShrink: 0,
-  },
-  messageBubbleWrapper: {
-    flex: 1,
-    maxWidth: '100%',
-  },
-  ownBubbleWrapper: {
-    alignItems: 'flex-end',
-  },
-  otherBubbleWrapper: {
-    alignItems: 'flex-start',
-  },
-  messageBubble: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 18,
-    minWidth: 50,
-    maxWidth: '100%',
-  },
-  ownBubble: {
-    backgroundColor: '#BB86FC',
-    borderBottomRightRadius: 4,
-  },
-  otherBubble: {
-    backgroundColor: '#242424',
-    borderBottomLeftRadius: 4,
-  },
-  unreadBubble: {
-    borderWidth: 1,
-    borderColor: '#BB86FC',
-  },
-  messageText: {
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  ownText: {
-    color: '#0A0A0A',
-  },
-  otherText: {
-    color: '#F5F5F5',
-  },
-  timeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 4,
-    marginTop: 4,
-  },
-  messageTime: {
-    fontSize: 10,
-    textAlign: 'right',
-  },
-  ownTime: {
-    color: 'rgba(10,10,10,0.6)',
-  },
-  otherTime: {
-    color: 'rgba(245,245,245,0.5)',
-  },
-  statusIcon: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    marginLeft: 2,
-  },
-  statusSending: {
-    backgroundColor: 'rgba(10,10,10,0.4)',
-  },
-  statusSent: {
-    backgroundColor: 'rgba(10,10,10,0.5)',
-  },
-  statusDelivered: {
-    backgroundColor: 'rgba(10,10,10,0.6)',
-  },
-  statusRead: {
-    backgroundColor: '#BB86FC',
-  },
-});
 
 export default MessageBubble;

@@ -1,18 +1,27 @@
 import { View, Text, StyleSheet } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { apiClient } from '@/api/client';
 import { Button } from '@stack-trace/design-system';
+import { 
+  FadeIn, 
+  SlideIn, 
+  StaggeredList, 
+  PressableScale 
+} from '@stack-trace/design-system/motion';
 import { SlidersHorizontal } from 'lucide-react-native';
 import { useTheme } from '@/hooks/useTheme';
 import { VerifiedGuard } from '@/components/VerifiedGuard';
 import { DiscoveryFeed, FiltersSheet } from '@/features/discovery';
+import { useRouter } from 'expo-router';
 
 export default function DiscoverScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { colors, spacing, typography } = useTheme();
   const [showFilters, setShowFilters] = useState(false);
+  const [headerVisible, setHeaderVisible] = useState(true);
+  const [lastScrollY, setLastScrollY] = useState(0);
 
   // Fetch super like credits from wallet
   const { data: wallet } = useQuery({
@@ -37,41 +46,100 @@ export default function DiscoverScreen() {
     queryClient.invalidateQueries({ queryKey: ['discovery'] });
   };
 
+  const handleScroll = (event: { nativeEvent: { contentOffset: { y: number } } }) => {
+    const currentY = event.nativeEvent.contentOffset.y;
+    const direction = currentY > lastScrollY ? 'down' : 'up';
+    const threshold = 50;
+
+    if (currentY > threshold && direction === 'down' && headerVisible) {
+      setHeaderVisible(false);
+    } else if (direction === 'up' && !headerVisible) {
+      setHeaderVisible(true);
+    }
+    setLastScrollY(currentY);
+  };
+
   return (
     <VerifiedGuard>
       <View style={styles.container}>
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <Text style={styles.headerTitle}>Discover</Text>
-          </View>
-          <View style={styles.headerRight}>
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={() => setShowFilters(true)}
-              accessibilityLabel="Discovery filters"
-              leftIcon={<SlidersHorizontal size={20} color={colors.text.secondary} strokeWidth={2} />}
-              style={styles.filterButton}
-            >
-              <Text style={styles.filterButtonText}>Filters</Text>
-            </Button>
-          </View>
-        </View>
+        {/* Animated Header */}
+        <FadeIn delay={100} duration={300}>
+          <SlideIn direction="down" delay={100} duration={300} distance={10}>
+            <AnimatedHeader 
+              visible={headerVisible}
+              onFilterPress={() => setShowFilters(true)}
+              colors={colors}
+            />
+          </SlideIn>
+        </FadeIn>
 
-        <DiscoveryFeed
-          superLikeCredits={superLikeCredits}
-          onSuperLikePress={handleSuperLikeUsed}
-        />
+        {/* Discovery Feed with staggered entrance */}
+        <StaggeredList
+          direction="up"
+          baseDelay={200}
+          staggerDelay={80}
+          itemDuration={400}
+        >
+          <DiscoveryFeed
+            superLikeCredits={superLikeCredits}
+            onSuperLikePress={handleSuperLikeUsed}
+            onFilterChange={() => queryClient.invalidateQueries({ queryKey: ['discovery'] })}
+          />
+        </StaggeredList>
 
+        {/* Filters Sheet */}
         {showFilters && (
           <FiltersSheet
             onClose={handleFilterClose}
+            onApply={() => {
+              setShowFilters(false);
+              queryClient.invalidateQueries({ queryKey: ['discovery'] });
+            }}
           />
         )}
       </View>
     </VerifiedGuard>
   );
 }
+
+// Animated Header Component
+const AnimatedHeader = ({ 
+  visible, 
+  onFilterPress, 
+  colors 
+}: { 
+  visible: boolean; 
+  onFilterPress: () => void;
+  colors: ReturnType<typeof useTheme>['colors'];
+}) => {
+  const [isPressing, setIsPressing] = useState(false);
+  
+  return (
+    <PressableScale 
+      onPress={onFilterPress}
+      onPressIn={() => setIsPressing(true)}
+      onPressOut={() => setIsPressing(false)}
+      scaleOnPress={0.95}
+      style={styles.header}
+    >
+      <View style={styles.headerLeft}>
+        <FadeIn delay={100} duration={300}>
+          <Text style={styles.headerTitle}>Discover</Text>
+        </FadeIn>
+      </View>
+      <View style={styles.headerRight}>
+        <PressableScale
+          onPress={onFilterPress}
+          scaleOnPress={0.9}
+          style={styles.filterButton}
+          accessibilityLabel="Discovery filters"
+        >
+          <SlidersHorizontal size={20} color={colors.text?.secondary || '#B0B0B0'} strokeWidth={2} />
+        </PressableScale>
+      </View>
+    </PressableScale>
+  );
+};
 
 const styles = StyleSheet.create({
   container: {
